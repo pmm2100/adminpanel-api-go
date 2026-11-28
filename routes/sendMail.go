@@ -10,10 +10,22 @@ import (
 )
 
 func sendPasswordResetEmail(context *gin.Context) {
-	email := context.Param("email")
-	err := utils.SendPasswordResetEmail(email)
+	var data map[string]string
+
+	if err := context.ShouldBindJSON(&data); err != nil {
+		context.JSON(http.StatusBadRequest, gin.H{"message": "Bad request"})
+		return
+	}
+
+	email := data["email"]
+	token, err := utils.GeneratePasswordResetToken()
 	if err != nil {
-		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not send password reset email", "err": err.Error()})
+		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not send password reset email"})
+		return
+	}
+	err = utils.SendPasswordResetEmail(email, token)
+	if err != nil {
+		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not send password reset email"})
 		return
 	}
 	context.JSON(http.StatusOK, gin.H{"message": "Password reset email send check your mailbox"})
@@ -31,7 +43,7 @@ func verifyUser(context *gin.Context) {
 	success, err := utils.VerifyCode(verifyData.Email, verifyData.Code, verifyData.ActionType)
 
 	if err != nil {
-		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not check code", "err": err.Error()})
+		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not check code"})
 		return
 	}
 	if success {

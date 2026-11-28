@@ -22,14 +22,15 @@ type UserLogin struct {
 }
 
 type User struct {
-	ID       int64
-	Username string `binding:"required"`
-	Email    string
-	Password string `binding:"required"`
-	verified int
-	date     string
-	IsAdmin  int
-	IsBanned int
+	ID              int64
+	Username        string `binding:"required"`
+	Email           string
+	Password        string `binding:"required"`
+	Passreset_token string `json:"token"`
+	verified        int
+	date            string
+	IsAdmin         int
+	IsBanned        int
 }
 
 type Data struct {
@@ -138,7 +139,7 @@ func GetUsersBy(searchVal string, value any) ([]*User, error) {
 		searchVal,
 	)
 	rows, err := db.DB.Query(query, fmt.Sprintf("%%%v%%", value))
-	if err != nil {
+	if err != nil || err == rows.Err() {
 		return nil, err
 	}
 	defer rows.Close()
@@ -153,17 +154,24 @@ func GetUsersBy(searchVal string, value any) ([]*User, error) {
 	return userArr, nil
 }
 
-func (UpdatedUser *User) UpdateUserPassword(id int64) error {
-	query := "UPDATE users SET username=?, password=? WHERE id = ?"
+func (UpdatedUser *User) UpdateUserPassword(email, token string) error {
+	isValid, err := utils.VerifyPasswordReset(email, token)
+	if err != nil {
+		return err
+	}
+	if !isValid {
+		return errors.New("Code is invalid")
+	}
+	query := "UPDATE users SET username=?, password=? WHERE email = ?"
 	hash, err := utils.HashPassword(UpdatedUser.Password)
 	if err != nil {
 		return err
 	}
-	_, err = db.DB.Exec(query, UpdatedUser.Username, hash, id)
+	_, err = db.DB.Exec(query, UpdatedUser.Username, hash, email)
 	if err != nil {
 		return err
 	}
-	userData, err := GetUserBy("id", id)
+	userData, err := GetUserBy("email", email)
 	if err != nil {
 		return err
 	}

@@ -31,7 +31,7 @@ func GetPermBannedIPs() (error, []PermBan) {
 	var Permbanned []PermBan
 	query := "SELECT * FROM permBanned"
 	rows, err := db.DB.Query(query)
-	if err == sql.ErrNoRows {
+	if err == sql.ErrNoRows || err == rows.Err() {
 		Permbanned = make([]PermBan, 0)
 		return nil, Permbanned
 	} else if err != nil {

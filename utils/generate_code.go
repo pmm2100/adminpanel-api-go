@@ -1,17 +1,37 @@
 package utils
 
 import (
-	"fmt"
-	"math/rand/v2"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"math/big"
 )
 
-func GenerateEmailAuthenticationCode() string {
-	var code string
-	for i := 0; i < 6; i++ {
-		letter := 'A' + rand.IntN(25)
-		pickedLetter := fmt.Sprintf("%c", letter)
-		code += pickedLetter
-	}
-	return code
+const codeAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
+func GenerateEmailAuthenticationCode() (string, error) {
+	code := make([]byte, 8)
+	max := big.NewInt(int64(len(codeAlphabet)))
+	for i := range code {
+		n, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", err
+		}
+		code[i] = codeAlphabet[n.Int64()]
+	}
+	return string(code), nil
+}
+
+func GeneratePasswordResetToken() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func HashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
 }

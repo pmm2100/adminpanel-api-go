@@ -3,6 +3,6 @@ Content-Type: application/json
 
 {
     "Username":"test2",
-    "Email":"@gmail.com",
+    "Email":"mail@gmail.com",
     "Password":"123456"
 }

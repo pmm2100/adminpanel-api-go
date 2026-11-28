@@ -10,18 +10,12 @@ func ChechForRoutes(server *gin.Engine) {
 	server.POST("/register", createUser)
 	server.POST("/register/verify", verifyUser)
 	server.POST("/login", loginUser)
-
-	server.POST("/register/admin", createAdmin)
-
+	server.PUT("/update", updateUser)
+	server.GET("/passwordReset", sendPasswordResetEmail)
 	authenticated := server.Group("/")
 	authenticated.Use(middlewares.Authenticate)
 
 	authenticated.DELETE("/delete", deleteaccount)
-	authenticated.GET("/passwordReset/:email", sendPasswordResetEmail)
-
-	authenticatedPasswordReset := server.Group("/")
-	authenticatedPasswordReset.Use(middlewares.AuthenticatePasswordReset)
-	authenticatedPasswordReset.PUT("/update", updateUser)
 
 	authenticatedAdmin := server.Group("/")
 	authenticatedAdmin.Use(middlewares.AuthenticateAdmin)

@@ -75,8 +75,8 @@ func updateUser(context *gin.Context) {
 		context.JSON(http.StatusBadRequest, gin.H{"message": "Wrong Params!"})
 		return
 	}
-	userId := context.GetInt64("userId")
-	err = user.UpdateUserPassword(userId)
+
+	err = user.UpdateUserPassword(user.Email, user.Passreset_token)
 	if err != nil {
 		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not update user data"})
 		return
