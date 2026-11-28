@@ -21,10 +21,17 @@ func Authenticate(context *gin.Context) {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
 		return
 	}
-	id, _, err := utils.CheckJWT(token)
+	id, err := utils.CheckJWT(token)
 	if err != nil {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
 		return
+	}
+	exists, err := CheckIfAccountExists(id)
+	if err != nil {
+		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not check if account exists"})
+	}
+	if !exists {
+		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Account doesn't exists"})
 	}
 	err, banned := models.CheckForBanned(id)
 	if err != nil {
@@ -51,12 +58,23 @@ func AuthenticateAdmin(context *gin.Context) {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
 		return
 	}
-	id, isAdmin, err := utils.CheckJWT(token)
+	id, err := utils.CheckJWT(token)
 	if err != nil {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
 		return
 	}
-	if isAdmin != 1 {
+	exists, err := CheckIfAccountExists(id)
+	if err != nil {
+		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not check if account exists"})
+	}
+	if !exists {
+		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Account doesn't exists"})
+	}
+	isAdmin, err := CheckForAdmin(id)
+	if err != nil {
+		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not check for admin"})
+	}
+	if isAdmin == false {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "You don't have enough priviledges for this action"})
 		return
 	}
@@ -86,51 +104,32 @@ func CheckForBannedIP(context *gin.Context) bool {
 
 }
 
-// func AuthenticatePasswordReset(context *gin.Context) {
-// 	permBanned := CheckForBannedIP(context)
-// 	if permBanned {
-// 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Your IP have been perm banned"})
-// 		return
-// 	}
-// 	token := context.Request.Header.Get("Authorization")
-// 	if token == "" {
-// 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
-// 		return
-// 	}
-// 	id, _, err := utils.CheckJWT(token)
-// 	if err != nil {
-// 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
-// 		return
-// 	}
-// 	err, banned := models.CheckForBanned(id)
-// 	if err != nil {
-// 		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not get banned value"})
-// 		return
-// 	}
-// 	if banned == 1 {
-// 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "You have been banned!"})
-// 		return
-// 	}
-// 	user, err := models.GetUserBy("id", id)
-// 	if err != nil {
-// 		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not get user data"})
-// 		return
-// 	}
-// 	verified, err := utils.VerifyPasswordReset(user.Email)
-// 	if err != nil {
-// 		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not check for "})
-// 		return
-// 	}
-// 	switch verified {
-// 	case false:
-// 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Password reset session is not up to date"})
-// 		return
-// 	case true:
-// 		context.Set("userId", id)
-// 		context.Next()
-// 	default:
-// 		context.AbortWithStatusJSON(http.StatusBadRequest, gin.H{"message": "Bad Request"})
-// 		return
-// 	}
+func CheckForAdmin(id int64) (bool, error) {
+	var isadmin int64
+	query := "SELECT isadmin FROM users WHERE id=?"
 
-// }
+	err := db.DB.QueryRow(query, id).Scan(&isadmin)
+	if err != nil {
+		return false, err
+	}
+	if isadmin == 1 {
+		return true, nil
+	} else {
+		return false, nil
+	}
+}
+
+func CheckIfAccountExists(id int64) (bool, error) {
+	var exists int
+	query := "SELECT 1 FROM users WHERE id=?"
+	err := db.DB.QueryRow(query, id).Scan(&exists)
+
+	if err == sql.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return false, nil
+
+}

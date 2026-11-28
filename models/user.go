@@ -113,6 +113,8 @@ func GetUserBy(searchVal string, value any) (*User, error) {
 		"id":       true,
 		"username": true,
 		"email":    true,
+		"verified": true,
+		"date":     true,
 	}
 
 	if !allowed[searchVal] {
@@ -120,11 +122,11 @@ func GetUserBy(searchVal string, value any) (*User, error) {
 	}
 
 	query := fmt.Sprintf(
-		"SELECT id, username, email, password, verified, date, isadmin, isbanned FROM users WHERE %v = ?",
+		"SELECT id, username, email, verified, date, isadmin, isbanned FROM users WHERE %v = ?",
 		searchVal,
 	)
 	row := db.DB.QueryRow(query, value)
-	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.Password, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned)
+	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned)
 	if err != nil {
 		return nil, err
 	}
@@ -134,24 +136,36 @@ func GetUserBy(searchVal string, value any) (*User, error) {
 func GetUsersBy(searchVal string, value any) ([]*User, error) {
 	var userArr []*User
 
+	allowed := map[string]bool{
+		"id":       true,
+		"username": true,
+		"email":    true,
+		"verified": true,
+		"date":     true,
+	}
+
+	if !allowed[searchVal] {
+		return nil, errors.New("invalid search field")
+	}
+
 	query := fmt.Sprintf(
-		"SELECT id, username, email, password, isadmin, isbanned FROM users WHERE %s LIKE ?",
+		"SELECT id, username, email,verified, date, isadmin, isbanned FROM users WHERE %s LIKE ?",
 		searchVal,
 	)
 	rows, err := db.DB.Query(query, fmt.Sprintf("%%%v%%", value))
-	if err != nil || err == rows.Err() {
+	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var u User
-		err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.Password, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned)
+		err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned)
 		if err != nil {
 			return nil, err
 		}
 		userArr = append(userArr, &u)
 	}
-	return userArr, nil
+	return userArr, rows.Err()
 }
 
 func (UpdatedUser *User) UpdateUserPassword(email, token string) error {

@@ -59,7 +59,7 @@ func loginUser(context *gin.Context) {
 		return
 	}
 
-	token, err := utils.GenerateJWT(userData.ID, userData.IsAdmin)
+	token, err := utils.GenerateJWT(userData.ID)
 	if err != nil {
 		context.JSON(http.StatusInternalServerError, gin.H{"message": "Problem with generating JWT, try again later!"})
 		return

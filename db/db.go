@@ -29,7 +29,7 @@ func createTables() {
 
 	createTableUsers := `
 		CREATE TABLE IF NOT EXISTS users (
-			id INTEGER PRIMARY KEY,
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			username TEXT NOT NULL UNIQUE,
 			email TEXT NOT NULL UNIQUE,
 			verified INTEGER NOT NULL DEFAULT 0,

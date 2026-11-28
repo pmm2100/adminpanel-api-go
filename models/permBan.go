@@ -31,7 +31,7 @@ func GetPermBannedIPs() (error, []PermBan) {
 	var Permbanned []PermBan
 	query := "SELECT * FROM permBanned"
 	rows, err := db.DB.Query(query)
-	if err == sql.ErrNoRows || err == rows.Err() {
+	if err == sql.ErrNoRows {
 		Permbanned = make([]PermBan, 0)
 		return nil, Permbanned
 	} else if err != nil {
@@ -46,7 +46,7 @@ func GetPermBannedIPs() (error, []PermBan) {
 		}
 		Permbanned = append(Permbanned, Permban)
 	}
-	return nil, Permbanned
+	return rows.Err(), Permbanned
 }
 
 func RevokePermBanIP(IP string) error {
@@ -97,8 +97,13 @@ func RevokeBan(id int64) error {
 func CheckForBanned(id int64) (error, int) {
 	query := "SELECT isbanned FROM users WHERE id=?"
 	var banned int
-	row := db.DB.QueryRow(query, id)
-	row.Scan(&banned)
+	err := db.DB.QueryRow(query, id).Scan(&banned)
+	if err == sql.ErrNoRows {
+		return nil, 1
+	}
+	if err != nil {
+		return err, 0
+	}
 	switch banned {
 	case 1:
 		return nil, 1
