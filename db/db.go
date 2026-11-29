@@ -65,6 +65,7 @@ func createTables() {
 			code TEXT,
 			action_type TEXT NOT NULL,
 			date TEXT NOT NULL,
+			try INT NOT NULL DEFAULT 0,
 			PRIMARY KEY (email, action_type)
 		)
 	`

@@ -100,11 +100,17 @@ func VerifyPasswordReset(email, token string) (bool, error) {
 
 func VerifyCode(email, code, actionType string) (bool, error) {
 	var dbEmail string
+
+	tx, err := db.DB.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
 	query := `
 		SELECT email FROM verify
 		WHERE email = ? AND code = ? AND action_type = ? AND date >= datetime('now');
 	`
-	err := db.DB.QueryRow(query, email, code, actionType).Scan(&dbEmail)
+	err = tx.QueryRow(query, email, code, actionType).Scan(&dbEmail)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -112,12 +118,15 @@ func VerifyCode(email, code, actionType string) (bool, error) {
 		return false, err
 	}
 
-	_, err = db.DB.Exec("DELETE FROM verify WHERE email = ? AND action_type = ?", email, actionType)
+	_, err = tx.Exec("DELETE FROM verify WHERE email = ? AND action_type = ?", email, actionType)
 	if err != nil {
 		return false, err
 	}
-	_, err = db.DB.Exec("UPDATE users SET verified=1 WHERE users.email=?", email)
+	_, err = tx.Exec("UPDATE users SET verified=1 WHERE users.email=?", email)
 	if err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
 		return false, err
 	}
 	return true, nil

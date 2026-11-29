@@ -3,6 +3,7 @@ package routes
 import (
 	"net/http"
 
+	"adminPanel.com/db"
 	"adminPanel.com/models"
 	"adminPanel.com/utils"
 
@@ -37,8 +38,29 @@ func verifyUser(context *gin.Context) {
 		Code       string `binding:"required"`
 		ActionType string `binding:"required"`
 	}
+
 	var verifyData verifyEmail
 	context.ShouldBindJSON(&verifyData)
+
+	query := "UPDATE verify SET try=try+1 WHERE email=? AND action_type=? AND try<5"
+	_, err := db.DB.Exec(query, verifyData.Email, "REGISTER")
+	if err != nil {
+		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not verify user"})
+		return
+	}
+
+	query = `
+		DELETE FROM verify WHERE email = ? AND action_type = ?	AND try >=5`
+
+	result, err := db.DB.Exec(query, verifyData.Email, "REGISTER")
+	if err != nil {
+		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not verify user"})
+		return
+	}
+	if n, _ := result.RowsAffected(); n == 1 {
+		context.JSON(http.StatusBadRequest, gin.H{"message": "Przekroczono limit prób"})
+		return
+	}
 
 	success, err := utils.VerifyCode(verifyData.Email, verifyData.Code, verifyData.ActionType)
 

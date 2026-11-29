@@ -2,7 +2,7 @@ POST http://localhost:8080/register/verify
 Content-Type: application/json
 
 {
-    "email": "mulak.family@gmail.com",
+    "email": "@gmail.com",
     "code": "AAAAAA",
     "actionType": "REGISTER"
 
