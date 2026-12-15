@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 
 	"adminPanel.com/db"
@@ -15,12 +16,19 @@ func main() {
 	godotenv.Load()
 
 	db.InitDB()
-
-	server := gin.Default()
-	routes.ChechForRoutes(server)
-	server.Run(os.Getenv("PORT"))
+	defer db.DB.Close()
 
 	utils.StartMailGarbageCollector()
 	utils.StartUnverifiedUsersGarbagerCollector()
+
+	server := gin.Default()
+
+	server.SetTrustedProxies(nil)
+
+	routes.ChechForRoutes(server)
+	err := server.Run(os.Getenv("PORT"))
+	if err != nil {
+		panic(fmt.Sprintf("Server couldn't start: %v", err))
+	}
 
 }

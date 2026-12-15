@@ -29,9 +29,11 @@ func Authenticate(context *gin.Context) {
 	exists, err := CheckIfAccountExists(id)
 	if err != nil {
 		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not check if account exists"})
+		return
 	}
 	if !exists {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Account doesn't exists"})
+		return
 	}
 	err, banned := models.CheckForBanned(id)
 	if err != nil {
@@ -40,6 +42,11 @@ func Authenticate(context *gin.Context) {
 	}
 	if banned == 1 {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "You have been banned!"})
+		return
+	}
+	err = CompareIPs(id, context)
+	if err != nil {
+		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not update IP"})
 		return
 	}
 	context.Set("userId", id)
@@ -66,13 +73,16 @@ func AuthenticateAdmin(context *gin.Context) {
 	exists, err := CheckIfAccountExists(id)
 	if err != nil {
 		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not check if account exists"})
+		return
 	}
 	if !exists {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Account doesn't exists"})
+		return
 	}
 	isAdmin, err := CheckForAdmin(id)
 	if err != nil {
 		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not check for admin"})
+		return
 	}
 	if isAdmin == false {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "You don't have enough priviledges for this action"})
@@ -87,8 +97,34 @@ func AuthenticateAdmin(context *gin.Context) {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "You have been banned!"})
 		return
 	}
+	err = CompareIPs(id, context)
+	if err != nil {
+		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not update IP"})
+		return
+	}
 	context.Set("userId", id)
 	context.Next()
+}
+
+func CompareIPs(id int64, context *gin.Context) error {
+	IP := context.ClientIP()
+
+	var lastIP string
+	query := "SELECT lastIP FROM users WHERE id = ?"
+	err := db.DB.QueryRow(query, id).Scan(&lastIP)
+	if err != nil {
+		return err
+	}
+
+	if IP != lastIP {
+		query := "UPDATE users SET lastIP=? WHERE id = ?"
+		_, err = db.DB.Exec(query, lastIP, id)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }
 
 func CheckForBannedIP(context *gin.Context) bool {
@@ -130,6 +166,6 @@ func CheckIfAccountExists(id int64) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return false, nil
+	return true, nil
 
 }

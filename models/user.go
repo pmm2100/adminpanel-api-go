@@ -19,6 +19,7 @@ type UserLogin struct {
 	date     string
 	IsAdmin  int
 	IsBanned int
+	LastIP   string
 }
 
 type User struct {
@@ -31,6 +32,7 @@ type User struct {
 	date            string
 	IsAdmin         int
 	IsBanned        int
+	LastIP          string
 }
 
 type Data struct {
@@ -39,7 +41,7 @@ type Data struct {
 }
 
 func (u *UserLogin) RegisterUser() error {
-	query := "INSERT INTO users (username, email, password, date) VALUES (?,?,?,?)"
+	query := "INSERT INTO users (username, email, password, date, lastIP) VALUES (?,?,?,?,?)"
 	stmt, err := db.DB.Prepare(query)
 	if err != nil {
 		return err
@@ -53,7 +55,7 @@ func (u *UserLogin) RegisterUser() error {
 	date := time.Now().UTC().Add(72 * time.Hour)
 	date_format := date.Format("2006-01-02 15:04:05")
 
-	result, err := stmt.Exec(u.Username, u.Email, hash, date_format)
+	result, err := stmt.Exec(u.Username, u.Email, hash, date_format, u.LastIP)
 	if err != nil {
 		return err
 	}
@@ -68,7 +70,7 @@ func (u *UserLogin) RegisterUser() error {
 
 }
 
-func CheckLogIn(username string, password string) error {
+func CheckLogIn(username, password, IP string) error {
 	query := "SELECT id, password FROM users WHERE username=?"
 	var hash string
 	var id int
@@ -102,6 +104,9 @@ func CheckLogIn(username string, password string) error {
 	if !ok {
 		return errors.New("Invalid Password")
 	}
+
+	query = "INSERT OR REPLACE INTO users (lastIP) VALUES (?)"
+	_, err = db.DB.Exec(query, IP)
 	return nil
 
 }
@@ -115,6 +120,7 @@ func GetUserBy(searchVal string, value any) (*User, error) {
 		"email":    true,
 		"verified": true,
 		"date":     true,
+		"ip":       true,
 	}
 
 	if !allowed[searchVal] {
@@ -122,11 +128,11 @@ func GetUserBy(searchVal string, value any) (*User, error) {
 	}
 
 	query := fmt.Sprintf(
-		"SELECT id, username, email, verified, date, isadmin, isbanned FROM users WHERE %v = ?",
+		"SELECT id, username, email, verified, date, isadmin, isbanned, lastIP FROM users WHERE %v = ?",
 		searchVal,
 	)
 	row := db.DB.QueryRow(query, value)
-	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned)
+	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned, &u.LastIP)
 	if err != nil {
 		return nil, err
 	}
@@ -142,6 +148,7 @@ func GetUsersBy(searchVal string, value any) ([]*User, error) {
 		"email":    true,
 		"verified": true,
 		"date":     true,
+		"ip":       true,
 	}
 
 	if !allowed[searchVal] {
@@ -149,7 +156,7 @@ func GetUsersBy(searchVal string, value any) ([]*User, error) {
 	}
 
 	query := fmt.Sprintf(
-		"SELECT id, username, email,verified, date, isadmin, isbanned FROM users WHERE %s LIKE ?",
+		"SELECT id, username, email,verified, date, isadmin, isbanned, lastIP FROM users WHERE %s LIKE ?",
 		searchVal,
 	)
 	rows, err := db.DB.Query(query, fmt.Sprintf("%%%v%%", value))
@@ -159,7 +166,7 @@ func GetUsersBy(searchVal string, value any) ([]*User, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var u User
-		err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned)
+		err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned, &u.LastIP)
 		if err != nil {
 			return nil, err
 		}

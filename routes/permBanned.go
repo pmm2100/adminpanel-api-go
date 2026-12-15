@@ -19,8 +19,7 @@ func permBanUser(context *gin.Context) {
 		context.JSON(http.StatusBadRequest, gin.H{"message": "Could not find user"})
 		return
 	}
-	IP := context.ClientIP()
-	err = u.PermBan(IP)
+	err = u.PermBan()
 	if err != nil {
 		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not update db"})
 		return

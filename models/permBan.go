@@ -12,9 +12,16 @@ type PermBan struct {
 	IP string
 }
 
-func (u *User) PermBan(IP string) error {
+func (u *User) PermBan() error {
 	u.BanUser()
-	query := "INSERT INTO permBanned (userIP) VALUES (?)"
+
+	query := "SELECT lastIP FROM users WHERE id = ?"
+	var IP string
+	err := db.DB.QueryRow(query, u.ID).Scan(&IP)
+	if err != nil {
+		return err
+	}
+	query = "INSERT INTO permBanned (userIP) VALUES (?)"
 	stmt, err := db.DB.Prepare(query)
 	if err != nil {
 		return err

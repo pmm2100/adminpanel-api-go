@@ -36,7 +36,8 @@ func createTables() {
 			password TEXT NOT NULL,
 			date TEXT NOT NULL,
 			isadmin INTEGER NOT NULL DEFAULT 0,
-			isbanned INTEGER NOT NULL DEFAULT 0
+			isbanned INTEGER NOT NULL DEFAULT 0,
+			lastIP TEXT
 		)
 	`
 

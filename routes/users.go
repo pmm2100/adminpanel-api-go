@@ -22,6 +22,7 @@ func createUser(context *gin.Context) {
 		context.JSON(http.StatusBadRequest, gin.H{"message": "Wrong Params!"})
 		return
 	}
+	user.LastIP = context.ClientIP()
 	err = user.RegisterUser()
 	if err != nil {
 		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not register user, try again later!"})
@@ -48,7 +49,8 @@ func loginUser(context *gin.Context) {
 		context.JSON(http.StatusBadRequest, gin.H{"message": "Wrong Params!"})
 		return
 	}
-	err = models.CheckLogIn(user.Username, user.Password)
+	user.LastIP = context.ClientIP()
+	err = models.CheckLogIn(user.Username, user.Password, user.LastIP)
 	if err != nil {
 		context.JSON(http.StatusUnauthorized, gin.H{"message": "Wrong username or Password!"})
 		return
