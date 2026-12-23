@@ -18,8 +18,8 @@ func InitDB() {
 	if err != nil {
 		panic(fmt.Errorf("Could not initiate database!\n %v", err))
 	}
-	DB.SetMaxOpenConns(10)
-	DB.SetMaxIdleConns(5)
+	DB.SetMaxOpenConns(20)
+	DB.SetMaxIdleConns(10)
 
 	createTables()
 
@@ -36,8 +36,7 @@ func createTables() {
 			password TEXT NOT NULL,
 			date TEXT NOT NULL,
 			isadmin INTEGER NOT NULL DEFAULT 0,
-			isbanned INTEGER NOT NULL DEFAULT 0,
-			lastIP TEXT
+			isbanned INTEGER NOT NULL DEFAULT 0
 		)
 	`
 
@@ -45,6 +44,23 @@ func createTables() {
 
 	if err != nil {
 		panic(fmt.Errorf("Could not create users table! \n %v", err))
+	}
+
+	createTableSessions := `
+		CREATE TABLE IF NOT EXISTS sessions (
+			id_hash TEXT PRIMARY KEY,
+			user_id INTEGER NOT NULL,
+			expires_at TEXT NOT NULL,
+			ip TEXT,
+			user_agent TEXT,
+			FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+		)
+	`
+
+	_, err = DB.Exec(createTableSessions)
+
+	if err != nil {
+		panic(fmt.Sprintf("Could not create Sessions table %v", err))
 	}
 
 	createTablePermBanned := `

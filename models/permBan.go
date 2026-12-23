@@ -15,7 +15,7 @@ type PermBan struct {
 func (u *User) PermBan() error {
 	u.BanUser()
 
-	query := "SELECT lastIP FROM users WHERE id = ?"
+	query := "SELECT ip FROM sessions WHERE user_id = ?"
 	var IP string
 	err := db.DB.QueryRow(query, u.ID).Scan(&IP)
 	if err != nil {

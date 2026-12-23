@@ -20,6 +20,7 @@ func main() {
 
 	utils.StartMailGarbageCollector()
 	utils.StartUnverifiedUsersGarbagerCollector()
+	utils.StartSessionsGarbageCollector()
 
 	server := gin.Default()
 

@@ -2,7 +2,9 @@ package middlewares
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
+	"time"
 
 	"adminPanel.com/db"
 	"adminPanel.com/models"
@@ -21,8 +23,17 @@ func Authenticate(context *gin.Context) {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
 		return
 	}
-	id, err := utils.CheckJWT(token)
+	id, sid, err := utils.CheckJWT(token)
 	if err != nil {
+		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
+		return
+	}
+	ok, err := Checksid(id, sid)
+	if err != nil {
+		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not get sid value"})
+		return
+	}
+	if !ok {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
 		return
 	}
@@ -44,11 +55,6 @@ func Authenticate(context *gin.Context) {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "You have been banned!"})
 		return
 	}
-	err = CompareIPs(id, context)
-	if err != nil {
-		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not update IP"})
-		return
-	}
 	context.Set("userId", id)
 	context.Next()
 
@@ -65,8 +71,17 @@ func AuthenticateAdmin(context *gin.Context) {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
 		return
 	}
-	id, err := utils.CheckJWT(token)
+	id, sid, err := utils.CheckJWT(token)
 	if err != nil {
+		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
+		return
+	}
+	ok, err := Checksid(id, sid)
+	if err != nil {
+		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not get sid value"})
+		return
+	}
+	if !ok {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "Unauthorized!"})
 		return
 	}
@@ -97,34 +112,38 @@ func AuthenticateAdmin(context *gin.Context) {
 		context.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"message": "You have been banned!"})
 		return
 	}
-	err = CompareIPs(id, context)
-	if err != nil {
-		context.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"message": "Could not update IP"})
-		return
-	}
 	context.Set("userId", id)
 	context.Next()
 }
 
-func CompareIPs(id int64, context *gin.Context) error {
-	IP := context.ClientIP()
+func Checksid(userID int64, sid string) (bool, error) {
+	var exists int
+	var expiresAt string
 
-	var lastIP string
-	query := "SELECT lastIP FROM users WHERE id = ?"
-	err := db.DB.QueryRow(query, id).Scan(&lastIP)
+	err := db.DB.QueryRow(`
+        SELECT 1, expires_at
+        FROM sessions
+        WHERE id_hash = ? AND user_id = ? AND expires_at >= datetime('now')`,
+		utils.HashToken(sid),
+		userID,
+	).Scan(&exists, &expiresAt)
+
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
 	if err != nil {
-		return err
+		return false, err
 	}
 
-	if IP != lastIP {
-		query := "UPDATE users SET lastIP=? WHERE id = ?"
-		_, err = db.DB.Exec(query, lastIP, id)
-		if err != nil {
-			return err
-		}
+	expiration, err := time.Parse(
+		"2006-01-02 15:04:05",
+		expiresAt,
+	)
+	if err != nil {
+		return false, err
 	}
 
-	return nil
+	return time.Now().UTC().Before(expiration), nil
 }
 
 func CheckForBannedIP(context *gin.Context) bool {

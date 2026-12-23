@@ -2,6 +2,8 @@ package utils
 
 import (
 	"fmt"
+	"os"
+	"strconv"
 	"time"
 
 	"adminPanel.com/db"
@@ -12,8 +14,11 @@ func StartMailGarbageCollector() {
 		ticker := time.NewTicker(10 * time.Minute)
 
 		for range ticker.C {
-
-			result, err := db.DB.Exec("DELETE FROM verify WHERE date<=datetime('now')")
+			expiration_date, err := strconv.Atoi(os.Getenv("SHORT_EXP_DATE"))
+			if err != nil {
+				fmt.Printf("Could not convert expiration date %v", err)
+			}
+			result, err := db.DB.Exec(fmt.Sprintf("DELETE FROM verify WHERE date<=datetime('now', '-%v minutes')", expiration_date))
 			if err != nil {
 				fmt.Printf("Could not delete expired codes, %v", err)
 			} else {
@@ -39,6 +44,18 @@ func StartUnverifiedUsersGarbagerCollector() {
 				if rows > 0 {
 					fmt.Printf("User garbage collector affected %v rows", rows)
 				}
+			}
+		}
+	}()
+}
+
+func StartSessionsGarbageCollector() {
+	go func() {
+		ticker := time.NewTicker(10 * time.Minute)
+		for range ticker.C {
+			_, err := db.DB.Exec("DELETE FROM sessions WHERE expires_at <= datetime('now')")
+			if err != nil {
+				fmt.Printf("Could not delete old sessions %v", err)
 			}
 		}
 	}()

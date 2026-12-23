@@ -4,10 +4,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"strconv"
 	"time"
 
 	"adminPanel.com/db"
 	"adminPanel.com/utils"
+	"github.com/gin-gonic/gin"
 )
 
 type UserLogin struct {
@@ -19,7 +22,6 @@ type UserLogin struct {
 	date     string
 	IsAdmin  int
 	IsBanned int
-	LastIP   string
 }
 
 type User struct {
@@ -32,7 +34,7 @@ type User struct {
 	date            string
 	IsAdmin         int
 	IsBanned        int
-	LastIP          string
+	IP              string
 }
 
 type Data struct {
@@ -40,8 +42,8 @@ type Data struct {
 	Value     any    `binding:"required"`
 }
 
-func (u *UserLogin) RegisterUser() error {
-	query := "INSERT INTO users (username, email, password, date, lastIP) VALUES (?,?,?,?,?)"
+func (u *UserLogin) RegisterUser(context *gin.Context) error {
+	query := "INSERT INTO users (username, email, password, date) VALUES (?,?,?,?)"
 	stmt, err := db.DB.Prepare(query)
 	if err != nil {
 		return err
@@ -52,13 +54,11 @@ func (u *UserLogin) RegisterUser() error {
 		return err
 	}
 
-	date := time.Now().UTC().Add(72 * time.Hour)
-	date_format := date.Format("2006-01-02 15:04:05")
-
-	result, err := stmt.Exec(u.Username, u.Email, hash, date_format, u.LastIP)
+	result, err := stmt.Exec(u.Username, u.Email, hash, time.Now())
 	if err != nil {
 		return err
 	}
+
 	id, err := result.LastInsertId()
 	if err != nil {
 		return err
@@ -66,27 +66,47 @@ func (u *UserLogin) RegisterUser() error {
 	u.ID = id
 	u.IsAdmin = 0
 	u.IsBanned = 0
+
+	query = "INSERT INTO sessions (id_hash, user_id, expires_at, ip) VALUES (?,?,?,?)"
+
+	sid, err := utils.GenerateToken()
+	if err != nil {
+		return err
+	}
+
+	exp_time, err := strconv.Atoi(os.Getenv("EXP_DATE"))
+	if err != nil {
+		return err
+	}
+
+	date := time.Now().UTC().Add(time.Duration(exp_time) * time.Hour)
+	date_format := date.Format("2006-01-02 15:04:05")
+
+	_, err = db.DB.Exec(query, utils.HashToken(sid), u.ID, date_format, context.ClientIP())
+	if err != nil {
+		return err
+	}
 	return nil
 
 }
 
-func CheckLogIn(username, password, IP string) error {
+func CheckLogIn(username, password, IP string) (string, error) {
 	query := "SELECT id, password FROM users WHERE username=?"
 	var hash string
 	var id int
 	row := db.DB.QueryRow(query, username)
 	err := row.Scan(&id, &hash)
 	if err != nil {
-		return errors.New("Invalid Credentials")
+		return "", errors.New("Invalid Credentials")
 	}
 	err, banned := CheckForBanned(int64(id))
 	if err != nil {
-		return errors.New("Could not get banned data")
+		return "", errors.New("Could not get banned data")
 	}
 	if banned == 1 {
-		return errors.New("You have been banned")
+		return "", errors.New("You have been banned")
 	} else if banned != 1 && banned != 0 {
-		return errors.New("Unexpected banned value")
+		return "", errors.New("Unexpected banned value")
 	}
 
 	query = "SELECT verified FROM users WHERE users.id = ?"
@@ -94,20 +114,36 @@ func CheckLogIn(username, password, IP string) error {
 	err = db.DB.QueryRow(query, id).Scan(&verified)
 
 	if err == sql.ErrNoRows {
-		return errors.New("Could not find verified value")
+		return "", errors.New("Could not find verified value")
 	}
 	if verified == 0 {
-		return errors.New("User is not verified")
+		return "", errors.New("User is not verified")
 	}
 
 	ok := utils.ComparePasswordToHash(hash, password)
 	if !ok {
-		return errors.New("Invalid Password")
+		return "", errors.New("Invalid Password")
 	}
 
-	query = "INSERT OR REPLACE INTO users (lastIP) VALUES (?)"
-	_, err = db.DB.Exec(query, IP)
-	return nil
+	exp_time, err := strconv.Atoi(os.Getenv("EXP_DATE"))
+	if err != nil {
+		return "", err
+	}
+	date := time.Now().UTC().Add(time.Duration(exp_time) * time.Hour)
+	date_format := date.Format("2006-01-02 15:04:05")
+
+	query = "INSERT OR REPLACE INTO sessions (id_hash, user_id, expires_at, ip) VALUES (?,?,?,?)"
+
+	sid, err := utils.GenerateToken()
+	if err != nil {
+		return "", err
+	}
+
+	_, err = db.DB.Exec(query, utils.HashToken(sid), id, date_format, IP)
+	if err != nil {
+		return "", err
+	}
+	return sid, nil
 
 }
 
@@ -128,11 +164,13 @@ func GetUserBy(searchVal string, value any) (*User, error) {
 	}
 
 	query := fmt.Sprintf(
-		"SELECT id, username, email, verified, date, isadmin, isbanned, lastIP FROM users WHERE %v = ?",
+		`SELECT id, username, email, verified, date, isadmin, isbanned, sessions.ip FROM users 
+		INNER JOIN sessions ON sessions.user_id=users.id
+		WHERE %v = ?`,
 		searchVal,
 	)
 	row := db.DB.QueryRow(query, value)
-	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned, &u.LastIP)
+	err := row.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned, &u.IP)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +194,9 @@ func GetUsersBy(searchVal string, value any) ([]*User, error) {
 	}
 
 	query := fmt.Sprintf(
-		"SELECT id, username, email,verified, date, isadmin, isbanned, lastIP FROM users WHERE %s LIKE ?",
+		`SELECT id, username, email, verified, date, isadmin, isbanned, sessions.ip FROM users 
+		INNER JOIN sessions ON sessions.user_id=users.id
+		WHERE %v LIKE ?`,
 		searchVal,
 	)
 	rows, err := db.DB.Query(query, fmt.Sprintf("%%%v%%", value))
@@ -166,7 +206,7 @@ func GetUsersBy(searchVal string, value any) ([]*User, error) {
 	defer rows.Close()
 	for rows.Next() {
 		var u User
-		err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned, &u.LastIP)
+		err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.verified, &u.date, &u.IsAdmin, &u.IsBanned, &u.IP)
 		if err != nil {
 			return nil, err
 		}
@@ -238,6 +278,15 @@ func (UpdatedUser *UserLogin) AdminUpdateUserData(id int64) error {
 		return err
 	}
 	_, err = db.DB.Exec(query, UpdatedUser.Username, hash, UpdatedUser.Email, id)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func Logout(id int) error {
+	query := "DELETE FROM sessions WHERE sessions.user_id = ?"
+	_, err := db.DB.Exec(query, id)
 	if err != nil {
 		return err
 	}

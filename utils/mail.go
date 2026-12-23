@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/smtp"
 	"os"
+	"strconv"
 	"time"
 
 	"adminPanel.com/db"
@@ -31,7 +32,9 @@ func SendAuthenitcationEmail(email string) error {
 		return err
 	}
 
-	date := time.Now().UTC().Add(15 * time.Minute)
+	expiration_date, err := strconv.Atoi(os.Getenv("SHORT_EXP_DATE"))
+
+	date := time.Now().UTC().Add(time.Duration(expiration_date) * time.Minute)
 	date_format := date.Format("2006-01-02 15:04:05")
 
 	query := "INSERT OR REPLACE INTO verify (email, code, action_type, date) VALUES (?,?,?,?)"
@@ -52,9 +55,14 @@ func SendPasswordResetEmail(email, token string) error {
 
 	msg := []byte(headerSubject + headerTo + body)
 
+	expiration_date, err := strconv.Atoi(os.Getenv("SHORT_EXP_DATE"))
+	if err != nil {
+		return err
+	}
+
 	query := "SELECT verified FROM users WHERE email=?"
 	var verified int
-	err := db.DB.QueryRow(query, email).Scan(&verified)
+	err = db.DB.QueryRow(query, email).Scan(&verified)
 	if err == sql.ErrNoRows {
 		return errors.New("Could not reset password, user does not exist")
 	}
@@ -64,7 +72,7 @@ func SendPasswordResetEmail(email, token string) error {
 	if verified == 0 {
 		return errors.New("Could not reset password, user is not verified")
 	}
-	date := time.Now().UTC().Add(15 * time.Minute)
+	date := time.Now().UTC().Add(time.Duration(expiration_date) * time.Minute)
 	date_format := date.Format("2006-01-02 15:04:05")
 	query = "INSERT OR REPLACE INTO verify (email, code, action_type, date) VALUES (?,?,?,?)"
 	token_hash := HashToken(token)
@@ -98,19 +106,14 @@ func VerifyPasswordReset(email, token string) (bool, error) {
 	return true, nil
 }
 
-func VerifyCode(email, code, actionType string) (bool, error) {
+func VerifyCode(tx *sql.Tx, email, code, actionType string) (bool, error) {
 	var dbEmail string
 
-	tx, err := db.DB.Begin()
-	if err != nil {
-		return false, err
-	}
-	defer tx.Rollback()
 	query := `
 		SELECT email FROM verify
 		WHERE email = ? AND code = ? AND action_type = ? AND date >= datetime('now');
 	`
-	err = tx.QueryRow(query, email, code, actionType).Scan(&dbEmail)
+	err := tx.QueryRow(query, email, code, actionType).Scan(&dbEmail)
 	if err == sql.ErrNoRows {
 		return false, nil
 	}
@@ -120,13 +123,6 @@ func VerifyCode(email, code, actionType string) (bool, error) {
 
 	_, err = tx.Exec("DELETE FROM verify WHERE email = ? AND action_type = ?", email, actionType)
 	if err != nil {
-		return false, err
-	}
-	_, err = tx.Exec("UPDATE users SET verified=1 WHERE users.email=?", email)
-	if err != nil {
-		return false, err
-	}
-	if err := tx.Commit(); err != nil {
 		return false, err
 	}
 	return true, nil

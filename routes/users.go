@@ -22,8 +22,7 @@ func createUser(context *gin.Context) {
 		context.JSON(http.StatusBadRequest, gin.H{"message": "Wrong Params!"})
 		return
 	}
-	user.LastIP = context.ClientIP()
-	err = user.RegisterUser()
+	err = user.RegisterUser(context)
 	if err != nil {
 		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not register user, try again later!"})
 		return
@@ -49,8 +48,8 @@ func loginUser(context *gin.Context) {
 		context.JSON(http.StatusBadRequest, gin.H{"message": "Wrong Params!"})
 		return
 	}
-	user.LastIP = context.ClientIP()
-	err = models.CheckLogIn(user.Username, user.Password, user.LastIP)
+	user.IP = context.ClientIP()
+	sid, err := models.CheckLogIn(user.Username, user.Password, user.IP)
 	if err != nil {
 		context.JSON(http.StatusUnauthorized, gin.H{"message": "Wrong username or Password!"})
 		return
@@ -61,7 +60,7 @@ func loginUser(context *gin.Context) {
 		return
 	}
 
-	token, err := utils.GenerateJWT(userData.ID)
+	token, err := utils.GenerateJWT(userData.ID, sid)
 	if err != nil {
 		context.JSON(http.StatusInternalServerError, gin.H{"message": "Problem with generating JWT, try again later!"})
 		return
@@ -187,5 +186,16 @@ func adminUpdateUserData(context *gin.Context) {
 		return
 	}
 	context.JSON(http.StatusOK, gin.H{"message": "Updating user data succesfull"})
+
+}
+
+func logout(context *gin.Context) {
+	id := context.GetInt64("userId")
+	err := models.Logout(int(id))
+	if err != nil {
+		context.JSON(http.StatusInternalServerError, gin.H{"message": "Could not log out", "err": err.Error()})
+		return
+	}
+	context.JSON(http.StatusOK, gin.H{"message": "Succesfully logged out"})
 
 }

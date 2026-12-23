@@ -23,7 +23,7 @@ func GenerateEmailAuthenticationCode() (string, error) {
 	return string(code), nil
 }
 
-func GeneratePasswordResetToken() (string, error) {
+func GenerateToken() (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
